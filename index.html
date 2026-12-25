@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="x-ua-compatible" content="ie=edge">
+
+    <title>ИSKRA / Фото месяца</title>
+    <meta name="description" content="">
+    <meta name="author" content="None">
+    <meta name="viewport" content="width=device-width">
+  <link rel="stylesheet" href="static/photoswipe.css">
+  <script type="module">
+  import PhotoSwipeLightbox from './static/photoswipe-lightbox.esm.min.js';
+  import PhotoSwipe from './static/photoswipe.esm.min.js';
+  import PhotoSwipeFullscreen from './static/photoswipe-fullscreen.esm.min.js';
+  import PhotoSwipeVideoPlugin from './static/photoswipe-video-plugin.esm.min.js';
+
+  // Отступы вокруг фото в просмотре. Вертикальным фото даём больший запас
+  // по высоте, чтобы они целиком помещались на экране.
+  const paddingFn = (viewportSize, itemData) => {
+    const isPortrait = itemData.height > itemData.width;
+    const vertical = Math.round(viewportSize.y * (isPortrait ? 0.07 : 0.02));
+    const horizontal = Math.round(viewportSize.x * (isPortrait ? 0.04 : 0.02));
+    return { top: vertical, bottom: vertical, left: horizontal, right: horizontal };
+  };
+
+  const lightbox = new PhotoSwipeLightbox({
+    gallery: '.gallery',
+    children: '.thumbnail',
+    pswpModule: PhotoSwipe,
+    paddingFn: paddingFn
+  });
+  const fullscreenPlugin = new PhotoSwipeFullscreen(lightbox);
+  const videoPlugin = new PhotoSwipeVideoPlugin(lightbox, {autoplay: true});
+
+  lightbox.on('uiRegister', function() {
+    lightbox.pswp.ui.registerElement({
+      name: 'download-button',
+      order: 8,
+      isButton: true,
+      tagName: 'a',
+      html: {
+        isCustomSVG: true,
+        inner: '<path d="M20.5 14.3 17.1 18V10h-2.2v7.9l-3.4-3.6L10 16l6 6.1 6-6.1ZM23 23H9v2h14Z" id="pswp__icn-download"/>',
+        outlineID: 'pswp__icn-download'
+      },
+      onInit: (el, pswp) => {
+        el.setAttribute('download', '');
+        el.setAttribute('target', '_blank');
+        el.setAttribute('rel', 'noopener');
+        // Подсказка при наведении: кнопка отдаёт оригинал фото
+        el.setAttribute('title', 'Скачать оригинал');
+        el.setAttribute('aria-label', 'Скачать оригинал');
+        pswp.on('change', () => {
+          // data-big (оригинал из `_build/original/`, см. keep_orig в sigal.conf.py)
+          // приоритетнее: в просмотре показывается уменьшенная копия
+          if (pswp.currSlide.data.element.children[0].dataset.big) {
+            el.href = pswp.currSlide.data.element.children[0].dataset.big;
+          } else {
+            el.href = pswp.currSlide.data.src;
+          }
+        });
+      }
+    });
+  });
+
+  // Подпись (`.pswp-caption-content` из фигуры) — в правом нижнем углу фото.
+  lightbox.on('init', () => {
+    const pswp = lightbox.pswp;
+
+    // Ставим подпись в правый нижний угол видимой части фото.
+    // Геометрия берётся из состояния слайда (pan/zoom), а не из DOM,
+    // чтобы позиция не «прыгала» во время анимации открытия.
+    const placeCaption = (slide) => {
+      if (!slide || !slide.photoCaption) {
+        return;
+      }
+      const caption = slide.photoCaption;
+      const zoom = slide.currZoomLevel;
+      if (!slide.width || !slide.height || !zoom) {
+        caption.style.display = 'none';
+        return;
+      }
+      // Видимая часть фото: при увеличении оно выходит за края экрана
+      const left = Math.max(slide.pan.x, 0);
+      const top = Math.max(slide.pan.y, 0);
+      const right = Math.min(slide.pan.x + slide.width * zoom, pswp.viewportSize.x);
+      const bottom = Math.min(slide.pan.y + slide.height * zoom, pswp.viewportSize.y);
+      if (right - left < 80 || bottom - top < 40) {
+        caption.style.display = 'none';
+        return;
+      }
+      caption.style.display = '';
+      caption.style.left = Math.round(right) + 'px';
+      caption.style.top = Math.round(bottom) + 'px';
+      // Заголовок выводится в одну строку, поэтому ширину подписи ограничиваем
+      // только свободным местом до левого края экрана
+      caption.style.maxWidth = Math.round(right - 16) + 'px';
+    };
+
+    pswp.on('calcSlideSize', (e) => {
+      const slide = e.slide;
+      const element = slide.data && slide.data.element;
+      if (!element || !slide.holderElement) {
+        return;
+      }
+      const source = element.querySelector('.pswp-caption-content');
+      const html = source ? source.innerHTML.trim() : '';
+      if (!html) {
+        return;
+      }
+      if (!slide.photoCaption) {
+        slide.photoCaption = document.createElement('div');
+        slide.photoCaption.className = 'pswp-photo-caption pswp__hide-on-close';
+        slide.photoCaption.innerHTML = html;
+        slide.holderElement.appendChild(slide.photoCaption);
+      }
+      placeCaption(slide);
+    });
+
+    pswp.on('slideDestroy', (e) => {
+      if (e.slide.photoCaption) {
+        e.slide.photoCaption.remove();
+        delete e.slide.photoCaption;
+      }
+    });
+
+    pswp.on('zoomPanUpdate', (e) => {
+      if (e.slide === pswp.currSlide) {
+        placeCaption(e.slide);
+      }
+    });
+    pswp.on('change', () => placeCaption(pswp.currSlide));
+    pswp.on('resize', () => placeCaption(pswp.currSlide));
+  });
+
+  lightbox.init();
+  </script>
+    <link rel="stylesheet" href="static/styles.css">
+    <link rel="stylesheet" href="static/custom.css">
+  </head>
+  <body>
+    <div class="container">
+      <h1><a href="./">ИSKRA / Фото месяца</a></h1>
+
+
+      <div class="content">
+  <div class="gallery">
+        <figure class="gallery__img--main thumbnail">
+          <a href="1.jpg"
+             data-pswp-width="600"
+             data-pswp-height="800"data-big="original/1.jpg">
+             <img src="thumbnails/1.jpg" alt="1.jpg" />
+          </a>
+            <div class="pswp-caption-content">
+    <div class="pswp-photo-caption__title">Декабрь / Кронштадт</div>
+    <div class="pswp-photo-caption__author">Александр Григорьев</div>
+  </div>
+
+          <figcaption>Декабрь / Кронштадт - </figcaption>
+        </figure>
+        <figure class="gallery__img--secondary thumbnail">
+          <a href="2.jpg"
+             data-pswp-width="451"
+             data-pswp-height="800"data-big="original/2.jpg">
+             <img src="thumbnails/2.jpg" alt="2.jpg" />
+          </a>
+            <div class="pswp-caption-content">
+    <div class="pswp-photo-caption__title">Январь / Гора Горелая. Парящий Кольский залив</div>
+    <div class="pswp-photo-caption__author">Анна Васильева</div>
+  </div>
+
+          <figcaption>Январь / Гора Горелая. Парящий Кольский залив - </figcaption>
+        </figure>
+        <figure class="gallery__img--secondary thumbnail">
+          <a href="3.jpg"
+             data-pswp-width="600"
+             data-pswp-height="800"data-big="original/3.jpg">
+             <img src="thumbnails/3.jpg" alt="3.jpg" />
+          </a>
+            <div class="pswp-caption-content">
+    <div class="pswp-photo-caption__title">Январь / Озеро Кавголовское</div>
+    <div class="pswp-photo-caption__author">Александр Григорьев</div>
+  </div>
+
+          <figcaption>Январь / Озеро Кавголовское - </figcaption>
+        </figure>
+        <figure class="gallery__img--secondary thumbnail">
+          <a href="4.jpg"
+             data-pswp-width="800"
+             data-pswp-height="600"data-big="original/4.jpg">
+             <img src="thumbnails/4.jpg" alt="4.jpg" />
+          </a>
+            <div class="pswp-caption-content">
+    <div class="pswp-photo-caption__title">Март / Висячий мостик в Шлиссельбурге</div>
+    <div class="pswp-photo-caption__author">Алиса Гвоздева</div>
+  </div>
+
+          <figcaption>Март / Висячий мостик в Шлиссельбурге - </figcaption>
+        </figure>
+        <figure class="gallery__img--secondary thumbnail">
+          <a href="5.jpg"
+             data-pswp-width="798"
+             data-pswp-height="600"data-big="original/5.jpg">
+             <img src="thumbnails/5.jpg" alt="5.jpg" />
+          </a>
+            <div class="pswp-caption-content">
+    <div class="pswp-photo-caption__title">Апрель / Северный ветер</div>
+    <div class="pswp-photo-caption__author">Сергей Комаров</div>
+  </div>
+
+          <figcaption>Апрель / Северный ветер - </figcaption>
+        </figure>
+        <figure class="gallery__img--secondary thumbnail">
+          <a href="6.jpg"
+             data-pswp-width="800"
+             data-pswp-height="600"data-big="original/6.jpg">
+             <img src="thumbnails/6.jpg" alt="6.jpg" />
+          </a>
+            <div class="pswp-caption-content">
+    <div class="pswp-photo-caption__title">Май / Берег Ладожского озера в Чёрном</div>
+    <div class="pswp-photo-caption__author">Алиса Гвоздева</div>
+  </div>
+
+          <figcaption>Май / Берег Ладожского озера в Чёрном - </figcaption>
+        </figure>
+        <figure class="gallery__img--secondary thumbnail">
+          <a href="7.jpg"
+             data-pswp-width="800"
+             data-pswp-height="600"data-big="original/7.jpg">
+             <img src="thumbnails/7.jpg" alt="7.jpg" />
+          </a>
+            <div class="pswp-caption-content">
+    <div class="pswp-photo-caption__title">Июнь / После дождя. Тихвин</div>
+    <div class="pswp-photo-caption__author">Дмитрий Петров</div>
+  </div>
+
+          <figcaption>Июнь / После дождя. Тихвин - </figcaption>
+        </figure>
+        <figure class="gallery__img--secondary thumbnail">
+          <a href="8.jpg"
+             data-pswp-width="800"
+             data-pswp-height="600"data-big="original/8.jpg">
+             <img src="thumbnails/8.jpg" alt="8.jpg" />
+          </a>
+            <div class="pswp-caption-content">
+    <div class="pswp-photo-caption__title">Июль / Восход рядом с Бегемотами</div>
+    <div class="pswp-photo-caption__author">Сергей Гавриленко</div>
+  </div>
+
+          <figcaption>Июль / Восход рядом с Бегемотами - </figcaption>
+        </figure>
+        <figure class="gallery__img--secondary thumbnail">
+          <a href="9.jpg"
+             data-pswp-width="800"
+             data-pswp-height="600"data-big="original/9.jpg">
+             <img src="thumbnails/9.jpg" alt="9.jpg" />
+          </a>
+            <div class="pswp-caption-content">
+    <div class="pswp-photo-caption__title">Август / Деревня Ярославичи, Подпорожский район</div>
+    <div class="pswp-photo-caption__author">Дмитрий Петров</div>
+  </div>
+
+          <figcaption>Август / Деревня Ярославичи, Подпорожский район - </figcaption>
+        </figure>
+        <figure class="gallery__img--secondary thumbnail">
+          <a href="10.jpg"
+             data-pswp-width="800"
+             data-pswp-height="600"data-big="original/10.jpg">
+             <img src="thumbnails/10.jpg" alt="10.jpg" />
+          </a>
+            <div class="pswp-caption-content">
+    <div class="pswp-photo-caption__title">Cентябрь / Хребет Нурали, Башкортостан</div>
+    <div class="pswp-photo-caption__author">Дмитрий Петров</div>
+  </div>
+
+          <figcaption>Cентябрь / Хребет Нурали, Башкортостан - </figcaption>
+        </figure>
+        <figure class="gallery__img--secondary thumbnail">
+          <a href="11.jpg"
+             data-pswp-width="800"
+             data-pswp-height="600"data-big="original/11.jpg">
+             <img src="thumbnails/11.jpg" alt="11.jpg" />
+          </a>
+            <div class="pswp-caption-content">
+    <div class="pswp-photo-caption__title">Октябрь / Мост через реку Паша, д. Дуброво</div>
+    <div class="pswp-photo-caption__author">Дмитрий Петров</div>
+  </div>
+
+          <figcaption>Октябрь / Мост через реку Паша, д. Дуброво - </figcaption>
+        </figure>
+        <figure class="gallery__img--secondary thumbnail">
+          <a href="12.jpg"
+             data-pswp-width="800"
+             data-pswp-height="600"data-big="original/12.jpg">
+             <img src="thumbnails/12.jpg" alt="12.jpg" />
+          </a>
+            <div class="pswp-caption-content">
+    <div class="pswp-photo-caption__title">Ноябрь / Пригород Тихвина</div>
+    <div class="pswp-photo-caption__author">Дмитрий Петров</div>
+  </div>
+
+          <figcaption>Ноябрь / Пригород Тихвина - </figcaption>
+        </figure>
+  </div>
+
+      </div>
+
+  </div>
+  </body>
+</html>
